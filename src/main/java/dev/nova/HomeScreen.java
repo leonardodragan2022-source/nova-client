@@ -34,7 +34,7 @@ final class HomeScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
         super.render(g, mouseX, mouseY, delta);
         g.drawCenteredString(font, "N O V A   C L I E N T", width / 2, height / 2 - 70, 0xFF7C9CFF);
-        g.drawString(font, "NOVA 0.2.0  |  Minecraft 1.21.11", 6, height - 14, 0xFF8890A0);
+        g.drawString(font, "NOVA 0.3.0  |  Minecraft 1.21.11", 6, height - 14, 0xFF8890A0);
         g.drawString(font, minecraft.getUser().getName(), 6, 6, 0xFFFFFFFF);
     }
 

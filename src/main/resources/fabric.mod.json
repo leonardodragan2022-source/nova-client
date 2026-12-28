@@ -1,4 +1,4 @@
-{ "schemaVersion": 1, "id": "novaclient", "version": "0.2.0", "name": "NOVA Client",
+{ "schemaVersion": 1, "id": "novaclient", "version": "0.3.0", "name": "NOVA Client",
   "environment": "client",
   "entrypoints": { "client": ["dev.nova.NovaClient"] },
   "depends": { "minecraft": "1.21.11", "fabricloader": ">=0.18.1", "java": ">=21", "fabric-api": "*" } }
