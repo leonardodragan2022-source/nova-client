@@ -14,6 +14,7 @@ public final class Config {
         public boolean on = true;
         public int x, y, color = 0xFFFFFFFF;
         public float scale = 1f;
+        public boolean background = true, shadow = true;
         transient int w = 50, h = 8;
         Mod() {}
         Mod(int x, int y) { this.x = x; this.y = y; }
@@ -35,6 +36,7 @@ public final class Config {
 
     public Map<String, Mod> mods = new LinkedHashMap<>();
     public Video previousVideo;
+    public String cape = "none";
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("nova-client.json");

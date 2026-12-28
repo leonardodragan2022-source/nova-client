@@ -1,0 +1,11 @@
+-Xmaxerrs
+2000
+-d
+/tmp/o
+src/main/java/dev/nova/Benchmark.java
+src/main/java/dev/nova/Config.java
+src/main/java/dev/nova/HomeScreen.java
+src/main/java/dev/nova/HudEditor.java
+src/main/java/dev/nova/MenuScreen.java
+src/main/java/dev/nova/NovaClient.java
+src/main/java/dev/nova/mixin/CapeMixin.java

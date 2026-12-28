@@ -135,11 +135,11 @@ public final class NovaClient implements ClientModInitializer {
             if (name.equals("Armor")) armor(g, mc, m);
             else if (name.equals("Potions")) potions(g, mc, m);
             else if (text != null) {
-                line(g, mc, text, 0, m.color);
+                line(g, mc, text, 0, m);
                 m.w = mc.font.width(text);
             }
             if (m.w == 0 && editing) {
-                line(g, mc, name, 0, m.color);
+                line(g, mc, name, 0, m);
                 m.w = mc.font.width(name);
             }
             g.pose().popMatrix();
@@ -154,10 +154,12 @@ public final class NovaClient implements ClientModInitializer {
         return total;
     }
 
-    private static void line(GuiGraphics g, Minecraft mc, String text, int y, int color) {
-        g.fill(-2, y - 2, mc.font.width(text) + 2, y + 10, 0x90000000);
-        g.drawString(mc.font, text, 0, y, color);
+    private static void line(GuiGraphics g, Minecraft mc, String text, int y, Config.Mod m) {
+        if (m.background) g.fill(-2, y - 2, mc.font.width(text) + 2, y + 10, 0x90000000);
+        g.drawString(mc.font, text, 0, y, m.color, m.shadow);
     }
+
+    public static String cape() { return config == null ? "none" : config.cape; }
 
     private static void armor(GuiGraphics g, Minecraft mc, Config.Mod m) {
         int y = 0;
@@ -178,7 +180,7 @@ public final class NovaClient implements ClientModInitializer {
         for (var effect : mc.player.getActiveEffects()) {
             String time = effect.isInfiniteDuration() ? "**" : effect.getDuration() / 20 + "s";
             String label = effect.getEffect().value().getDisplayName().getString() + " " + (effect.getAmplifier() + 1) + "  " + time;
-            line(g, mc, label, y, m.color);
+            line(g, mc, label, y, m);
             m.w = Math.max(m.w, mc.font.width(label));
             m.h = y + 8;
             y += 12;

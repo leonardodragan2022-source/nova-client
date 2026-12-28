@@ -8,123 +8,200 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
-/** Click a card to toggle it, right-click to change its color. */
 final class MenuScreen extends Screen {
     private static final int[] COLORS = {0xFFFFFFFF, 0xFF7C9CFF, 0xFF6EE7B7, 0xFFFBBF24, 0xFFF472B6};
-    private static final String[] TABS = {"HUD", "PvP", "World", "Settings"};
-    private static final int W = 380, H = 220;
-    private static String tab = "HUD";
+    private static final String[] TABS = {"MODS", "SETTINGS", "COSMETICS"};
+    private static final String[] CAPES = {"none", "nebula", "circuit", "ember"};
+    private static final int W = 380, H = 230;
+    private static String tab = "MODS";
+    private String filter = "All", selected;
+    private int scroll, left, top;
     private EditBox search;
-    private int left, top;
-    private long opened;
     private final List<Hit> hits = new ArrayList<>();
 
-    private record Hit(int x, int y, int w, int h, Runnable primary, Runnable secondary) {}
+    private record Hit(int x, int y, int w, int h, Runnable action) {}
 
-    MenuScreen() { super(Component.literal("NOVA Client")); }
+    MenuScreen() { super(Component.literal("Watch?")); }
+
+    static MenuScreen open(String name) {
+        tab = name;
+        return new MenuScreen();
+    }
 
     @Override
     protected void init() {
         left = (width - W) / 2;
         top = (height - H) / 2;
-        opened = System.currentTimeMillis();
-        search = new EditBox(font, left + 268, top + 12, 100, 12, Component.literal("Search"));
+        search = new EditBox(font, left + 262, top + 35, 108, 12, Component.literal("Search"));
         search.setHint(Component.literal("Search..."));
-        search.setBordered(false);
+        search.setResponder(text -> scroll = 0);
         addRenderableWidget(search);
     }
 
-    private static void panel(GuiGraphics g, int x, int y, int w, int h, int color) {
-        g.fill(x + 2, y, x + w - 2, y + 1, color);
-        g.fill(x + 1, y + 1, x + w - 1, y + 2, color);
-        g.fill(x, y + 2, x + w, y + h - 2, color);
-        g.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, color);
-        g.fill(x + 2, y + h - 1, x + w - 2, y + h, color);
+    private void button(GuiGraphics g, int mx, int my, int x, int y, int w, int h, String label, int color, Runnable action) {
+        boolean hover = mx >= x && mx < x + w && my >= y && my < y + h;
+        g.fill(x, y, x + w, y + h, color);
+        if (hover) g.fill(x, y, x + w, y + h, 0x30FFFFFF);
+        g.drawCenteredString(font, label, x + w / 2, y + (h - 8) / 2, 0xFFFFFFFF);
+        hits.add(new Hit(x, y, w, h, action));
     }
 
-    private void button(GuiGraphics g, int mx, int my, int x, int y, int w, String label, boolean active, Runnable click, Runnable rightClick) {
-        boolean hover = mx >= x && mx < x + w && my >= y && my < y + 20;
-        panel(g, x, y, w, 20, active ? 0xFF35468F : hover ? 0xFF2A2F45 : 0xFF1C2031);
-        g.drawCenteredString(font, label, x + w / 2, y + 6, 0xFFFFFFFF);
-        hits.add(new Hit(x, y, w, 20, click, rightClick));
+    private static Item icon(String name) {
+        return switch (name) {
+            case "FPS", "Frame time", "Memory", "Ping" -> Items.REDSTONE;
+            case "Clock", "Date", "Session", "Stopwatch", "Day" -> Items.CLOCK;
+            case "Coordinates", "Server" -> Items.MAP;
+            case "Direction", "Rotation" -> Items.COMPASS;
+            case "Armor" -> Items.IRON_CHESTPLATE;
+            case "Potions" -> Items.POTION;
+            case "Arrows" -> Items.ARROW;
+            case "Totems" -> Items.TOTEM_OF_UNDYING;
+            case "Target", "Held item" -> Items.DIAMOND_SWORD;
+            case "Saturation" -> Items.BREAD;
+            case "Speed" -> Items.FEATHER;
+            case "Crosshair dot" -> Items.SPYGLASS;
+            default -> Items.LEVER;
+        };
     }
 
-    private void cards(GuiGraphics g, int mx, int my) {
+    private List<String> names() {
         String q = search.getValue().toLowerCase();
-        int i = 0;
-        for (String[] group : Config.GROUPS) {
-            for (int j = 1; j < group.length && i < 21; j++) {
-                String name = group[j];
-                if (q.isEmpty() ? !group[0].equals(tab) : !name.toLowerCase().contains(q)) continue;
-                Config.Mod m = NovaClient.config.mods.get(name);
-                int x = left + 92 + i % 3 * 94, y = top + 36 + i++ / 3 * 24;
-                button(g, mx, my, x, y, 90, name, m.on, () -> m.on = !m.on, () -> m.color = nextColor(m.color));
-                g.fill(x + 3, y + 8, x + 6, y + 11, m.color);
+        List<String> out = new ArrayList<>();
+        for (String[] group : Config.GROUPS)
+            for (int j = 1; j < group.length; j++)
+                if ((filter.equals("All") || filter.equals(group[0])) && group[j].toLowerCase().contains(q)) out.add(group[j]);
+        return out;
+    }
+
+    private void mods(GuiGraphics g, int mx, int my) {
+        String[] filters = {"All", "HUD", "PvP", "World"};
+        for (int i = 0; i < 4; i++) {
+            String name = filters[i];
+            button(g, mx, my, left + 10 + i * 40, top + 32, 36, 14, name, filter.equals(name) ? 0xFF3B7BE0 : 0xFF252B3D, () -> {
+                filter = name;
+                scroll = 0;
+            });
+        }
+        List<String> names = names();
+        scroll = Math.clamp(scroll, 0, Math.max(0, (names.size() + 3) / 4 - 2));
+        for (int i = scroll * 4; i < Math.min(names.size(), scroll * 4 + 8); i++) {
+            String name = names.get(i);
+            Config.Mod m = NovaClient.config.mods.get(name);
+            int n = i - scroll * 4, x = left + 10 + n % 4 * 91, y = top + 52 + n / 4 * 77;
+            g.fill(x, y, x + 87, y + 73, 0xFF1C2133);
+            g.renderItem(new ItemStack(icon(name)), x + 35, y + 6);
+            g.drawCenteredString(font, name, x + 43, y + 28, 0xFFFFFFFF);
+            button(g, mx, my, x + 3, y + 42, 81, 12, "OPTIONS", 0xFF333A52, () -> selected = name);
+            button(g, mx, my, x + 3, y + 56, 81, 14, m.on ? "ENABLED" : "DISABLED", m.on ? 0xFF2E9E5B : 0xFFA8324A, () -> m.on = !m.on);
+        }
+    }
+
+    private void options(GuiGraphics g, int mx, int my) {
+        Config.Mod m = NovaClient.config.mods.get(selected);
+        int x = left + 100, dark = 0xFF252B3D;
+        g.drawCenteredString(font, selected + "  (size " + Math.round(m.scale * 100) + "%)", left + W / 2, top + 36, m.color);
+        button(g, mx, my, x, top + 54, 180, 18, "Change color", dark, () -> m.color = nextColor(m.color));
+        button(g, mx, my, x, top + 76, 88, 18, "Smaller", dark, () -> m.scale = Math.max(0.5f, m.scale - 0.1f));
+        button(g, mx, my, x + 92, top + 76, 88, 18, "Bigger", dark, () -> m.scale = Math.min(3f, m.scale + 0.1f));
+        button(g, mx, my, x, top + 98, 180, 18, "Background: " + (m.background ? "ON" : "OFF"), dark, () -> m.background = !m.background);
+        button(g, mx, my, x, top + 120, 180, 18, "Text shadow: " + (m.shadow ? "ON" : "OFF"), dark, () -> m.shadow = !m.shadow);
+        button(g, mx, my, x, top + 142, 180, 18, "Reset", dark, () -> {
+            m.color = 0xFFFFFFFF;
+            m.scale = 1f;
+            m.background = m.shadow = true;
+        });
+        button(g, mx, my, x, top + 172, 180, 18, "Back", 0xFF3B7BE0, () -> selected = null);
+    }
+
+    private void cosmetics(GuiGraphics g, int mx, int my) {
+        for (int i = 0; i < CAPES.length; i++) {
+            String cape = CAPES[i];
+            int x = left + 14 + i * 90;
+            g.fill(x, top + 40, x + 82, top + 180, 0xFF1C2133);
+            if (!cape.equals("none")) {
+                Identifier texture = Identifier.fromNamespaceAndPath("novaclient", "textures/cape/" + cape + ".png");
+                g.blit(RenderPipelines.GUI_TEXTURED, texture, x + 16, top + 50, 1f, 1f, 50, 80, 10, 16, 64, 32);
             }
+            g.drawCenteredString(font, cape.toUpperCase(), x + 41, top + 142, 0xFFFFFFFF);
+            boolean on = NovaClient.config.cape.equals(cape);
+            button(g, mx, my, x + 4, top + 158, 74, 16, on ? "EQUIPPED" : "EQUIP", on ? 0xFF2E9E5B : 0xFF333A52,
+                    () -> NovaClient.config.cape = cape);
         }
     }
 
     private void settings(GuiGraphics g, int mx, int my) {
         Options o = minecraft.options;
-        int x = left + 92;
-        option(g, mx, my, x, top + 36, "Toggle sprint", o.toggleSprint());
-        option(g, mx, my, x + 142, top + 36, "Toggle sneak", o.toggleCrouch());
-        button(g, mx, my, x, top + 60, 136, "Apply FPS preset", false, this::applyPreset, null);
-        button(g, mx, my, x + 142, top + 60, 136, "Restore video", false, this::restore, null);
-        button(g, mx, my, x, top + 84, 278, "Run 60s benchmark", false, () -> {
+        int x = left + 100, dark = 0xFF252B3D;
+        option(g, mx, my, top + 44, "Toggle sprint", o.toggleSprint());
+        option(g, mx, my, top + 66, "Toggle sneak", o.toggleCrouch());
+        button(g, mx, my, x, top + 96, 180, 18, "Apply FPS preset", dark, this::applyPreset);
+        button(g, mx, my, x, top + 118, 180, 18, "Restore video settings", dark, this::restore);
+        button(g, mx, my, x, top + 140, 180, 18, "Run 60s benchmark", dark, () -> {
             minecraft.setScreen(null);
             NovaClient.benchmark.begin();
-        }, null);
+        });
     }
 
-    private void option(GuiGraphics g, int mx, int my, int x, int y, String label, OptionInstance<Boolean> option) {
-        button(g, mx, my, x, y, 136, label, option.get(), () -> {
+    private void option(GuiGraphics g, int mx, int my, int y, String label, OptionInstance<Boolean> option) {
+        button(g, mx, my, left + 100, y, 180, 18, label + (option.get() ? ": ON" : ": OFF"), 0xFF252B3D, () -> {
             option.set(!option.get());
             minecraft.options.save();
-        }, null);
+        });
     }
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float delta) {
-        g.fill(0, 0, width, height, 0x88000000);
+        if (minecraft.level == null) renderPanorama(g, delta);
+        g.fill(0, 0, width, height, 0x90000000);
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
         hits.clear();
-        float t = Math.min(1f, (System.currentTimeMillis() - opened) / 180f);
-        g.pose().pushMatrix();
-        g.pose().translate(0, (1 - t) * (1 - t) * 24);
-        panel(g, left, top, W, H, 0xF2101320);
-        panel(g, left + 262, top + 6, 112, 20, 0xFF1C2031);
-        g.drawString(font, "NOVA CLIENT", left + 12, top + 12, 0xFF7C9CFF);
-        for (int i = 0; i < TABS.length; i++) {
+        search.visible = tab.equals("MODS") && selected == null;
+        g.fill(left, top, left + W, top + H, 0xF0101320);
+        g.fill(left, top, left + W, top + 2, 0xFF3B7BE0);
+        g.blit(RenderPipelines.GUI_TEXTURED, HomeScreen.LOGO, left + 8, top + 5, 0f, 0f, 18, 18, 18, 18);
+        g.drawString(font, "WATCH?", left + 30, top + 10, 0xFFFFFFFF);
+        for (int i = 0; i < 3; i++) {
             String name = TABS[i];
-            button(g, mouseX, mouseY, left + 8, top + 36 + i * 24, 76, name, name.equals(tab), () -> {
+            button(g, mouseX, mouseY, left + 100 + i * 76, top + 7, 72, 16, name, tab.equals(name) ? 0xFF3B7BE0 : 0xFF252B3D, () -> {
                 tab = name;
-                search.setValue("");
-            }, null);
+                selected = null;
+            });
         }
-        if (tab.equals("Settings") && search.getValue().isEmpty()) settings(g, mouseX, mouseY);
-        else cards(g, mouseX, mouseY);
+        button(g, mouseX, mouseY, left + W - 22, top + 7, 16, 16, "X", 0xFF252B3D, this::onClose);
+        if (tab.equals("SETTINGS")) settings(g, mouseX, mouseY);
+        else if (tab.equals("COSMETICS")) cosmetics(g, mouseX, mouseY);
+        else if (selected != null) options(g, mouseX, mouseY);
+        else mods(g, mouseX, mouseY);
         if (minecraft.level != null)
-            button(g, mouseX, mouseY, left + 8, top + H - 28, 76, "Edit HUD", false, () -> minecraft.setScreen(new HudEditor()), null);
+            button(g, mouseX, mouseY, left + 10, top + H - 22, 76, 16, "EDIT HUD", 0xFF3B7BE0, () -> minecraft.setScreen(new HudEditor()));
         super.render(g, mouseX, mouseY, delta);
-        g.pose().popMatrix();
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         for (Hit h : hits) {
             if (event.x() >= h.x && event.x() < h.x + h.w && event.y() >= h.y && event.y() < h.y + h.h) {
-                Runnable action = event.button() == 1 ? h.secondary : h.primary;
-                if (action != null) action.run();
+                h.action.run();
                 return true;
             }
         }
         return super.mouseClicked(event, doubleClick);
+    }
+
+    @Override
+    public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
+        scroll -= (int) Math.signum(scrollY);
+        return true;
     }
 
     private static int nextColor(int current) {
